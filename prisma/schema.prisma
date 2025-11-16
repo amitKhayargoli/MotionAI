@@ -1,0 +1,119 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://prisly.d/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// Core Entities
+
+model User {
+  id              String      @map("_id") @id @default(auto()) @db.ObjectId
+  email           String                  @unique
+  name            String
+  passwordHash    String
+
+  //              Relationships
+  ownedWorkspaces Workspace[]
+  UserRoles       UserRoles[]
+  // Relation to Note (using a custom name)
+  notes           Note[]      @relation("UserNotes")
+  // Relation to Task (User is the assignee)
+  assignedTasks   Task[]
+}
+
+model Workspace{
+  id         String      @map("_id") @id @default(auto()) @db.ObjectId
+  name       String
+  inviteLink String                  @unique
+  createdAt  DateTime                @default(now())
+  updatedAt  DateTime                @updatedAt
+
+  //         Relationships
+  ownerId    String                  @db.ObjectId
+  owner      User        @relation(fields: [ownerId], references: [id])
+  UserRoles  UserRoles[]
+  notes      Note[]
+  tasks      Task[]
+}
+
+model UserRoles {
+  id          String    @map("_id") @id @default(auto()) @db.ObjectId
+  userId      String                @db.ObjectId
+  workspaceId String                @db.ObjectId
+  role        Role                  @default(EDITOR)
+
+  //          Relationships
+  user        User      @relation(fields: [userId],references: [id])
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@unique([userId,workspaceId],name: "unique_user_workspace_role")
+}
+
+model Note{
+  id          String    @map("_id") @id @default(auto()) @db.ObjectId
+  title       String
+  content     String                @db.String
+  summary     String?               @db.String // AI Generated Summary
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  type        NoteType              @default(MANUAL) // MANUAL OR AI
+
+  // Relationships (Many side)
+
+  // Relation back to User (Author) - MUST use the same relation name "UserNotes"
+  authorId    String                @db.ObjectId
+  author      User      @relation("UserNotes", fields: [authorId], references: [id])
+
+  // Relation back to Workspace
+  workspaceId String                @db.ObjectId
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+}
+
+model Task{
+  id          String     @map("_id") @id @default(auto()) @db.ObjectId
+  title       String
+  description String?                @db.String
+  status      TaskStatus             @default(TODO)
+  dueDate     DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  // Relationships (Many side)
+
+  // Relation back to Workspace
+  workspaceId String                 @db.ObjectId
+  workspace   Workspace  @relation(fields: [workspaceId],references:[id])
+
+  // Relation back to User (Assignee)
+  assigneeId  String?                @db.ObjectId // Made optional in case a task has no assignee
+  assignee    User?      @relation(fields: [assigneeId], references: [id])
+}
+
+// ENUMS for default Roles NoteTypes and TaskStatus
+enum Role {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum NoteType {
+  MANUAL
+  VOICE_TRANSCRIPT
+  MEETING_SUMMARY
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
